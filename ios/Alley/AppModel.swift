@@ -55,7 +55,7 @@ final class AppModel {
 
     init() {
         let configured = Bundle.main.object(forInfoDictionaryKey: "AlleyServer") as? String
-        server = URL(string: configured ?? "https://alley-app-6af9b14c3489.herokuapp.com")!
+        server = URL(string: configured ?? "https://alley-app.onrender.com")!
         api = API(base: server)
         vault = Vault(deviceKey: Keychain.deviceKey())
         let prefs = vault.prefs

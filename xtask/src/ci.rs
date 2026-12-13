@@ -135,7 +135,6 @@ pub fn merge() -> Result<(), String> {
         git(&["push", "origin", "HEAD:master"])?;
         println!("::notice title=Fusion automatique::{branch} fusionnée dans master");
     }
-    dispatch("heroku.yml")?;
     dispatch("pages.yml")?;
     // L'application iOS a changé : une nouvelle version pour TestFlight (le
     // workflow ne fait rien tant que ses secrets manquent).
@@ -195,7 +194,8 @@ fn heroku(method: &str, path: &str, body: Option<Value>) -> Result<(u16, Value),
 }
 
 pub fn api_url() -> Result<(), String> {
-    let mut url = env("ALLEY_API_URL").unwrap_or_default();
+    // L'API est déployée sur Render (render.com), qui la reconstruit à chaque push sur master.
+    let mut url = env("ALLEY_API_URL").unwrap_or_else(|| "https://alley-app.onrender.com".into());
     if url.is_empty()
         && env("HEROKU_API_KEY").is_some()
         && let Some(app) = env("HEROKU_APP_NAME")

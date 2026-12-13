@@ -39,7 +39,7 @@
 	</array>
 	<!-- Le serveur Alley, et l'adresse de contact de l'éditeur (signalements). -->
 	<key>AlleyServer</key>
-	<string>https://alley-app-6af9b14c3489.herokuapp.com</string>
+	<string>https://alley-app.onrender.com</string>
 	<key>AlleyContact</key>
 	<string></string>
 	<key>NSMicrophoneUsageDescription</key>
