@@ -41,9 +41,9 @@ fn detect_os() -> Option<&'static str> {
 
 const LANG_KEY: &str = "alley.lang";
 
-/// La langue de la vitrine : celle de la page. À la première visite de la
+/// La langue de la vitrine : celle de la page. À la première visite d'une
 /// page française, un navigateur réglé en anglais ou en espagnol est envoyé
-/// vers sa langue ; un choix fait dans le sélecteur est retenu, signé
+/// vers la même page dans sa langue ; un choix fait dans le sélecteur est retenu, signé
 /// ([`crate::vault`]) : un choix modifié hors d'Alley est ignoré.
 fn page_lang() -> Lang {
     document()
@@ -76,16 +76,24 @@ async fn follow_saved_lang() {
         .language()
         .and_then(|l| Lang::parse(&l));
     let wanted = saved.or(browser).unwrap_or(page);
-    if page == Lang::Fr && wanted != Lang::Fr {
-        let base = meta("alley-base");
-        let _ = window()
-            .location()
-            .replace(&format!("{base}{}/", wanted.prefix()));
+    // La page « hors ligne » et l'erreur 404 s'affichent à l'adresse demandée : on y reste,
+    // pour pouvoir réessayer.
+    let at_home = query("[data-lang=\"fr\"]").and_then(|link| link.get_attribute("href"))
+        == window().location().pathname().ok();
+    if page == Lang::Fr
+        && wanted != Lang::Fr
+        && at_home
+        && let Some(same_page) = query(&format!("[data-lang=\"{}\"]", wanted.code()))
+            .and_then(|link| link.get_attribute("href"))
+    {
+        // La partie visée (`#faq`) est la même dans les trois langues.
+        let hash = window().location().hash().unwrap_or_default();
+        let _ = window().location().replace(&format!("{same_page}{hash}"));
     }
 }
 
 pub fn start() {
-    crate::app::retire_worker();
+    crate::app::register_worker();
     i18n::set_lang(page_lang());
     spawn(follow_saved_lang());
     let os = detect_os();
@@ -97,37 +105,50 @@ pub fn start() {
             let _ = parent.prepend_with_node_1(&card);
         }
     }
-    let (Some(hint), Some(button)) = (by_id("install-hint"), by_id("install")) else {
-        return;
-    };
     let standalone = matches_media("(display-mode: standalone)")
         || get(&window().navigator(), "standalone").as_bool() == Some(true);
     if standalone {
-        hint.set_text_content(Some(t().installed_already));
+        say(t().installed_already);
     } else if os == Some("ios") {
-        hint.set_text_content(Some(t().install_ios));
+        say(t().install_ios);
     }
+    // Les boutons « Installer » (la partie Installer et le pied de page)
+    // n'apparaissent que si le navigateur sait installer.
     let deferred: Rc<RefCell<Option<JsValue>>> = Rc::new(RefCell::new(None));
     {
-        let (deferred, button, hint) = (deferred.clone(), button.clone(), hint.clone());
+        let deferred = deferred.clone();
         listen_forever(&window(), "beforeinstallprompt", move |e| {
             e.prevent_default();
             *deferred.borrow_mut() = Some(e.into());
-            let _ = button.remove_attribute("hidden");
-            hint.set_text_content(Some(t().install_one_click));
+            show_install(true);
+            say(t().install_one_click);
         });
     }
-    {
-        let button2 = button.clone();
+    for button in query_all("[data-install]") {
+        let deferred = deferred.clone();
         listen_forever(&button, "click", move |_| {
             let Some(prompt) = deferred.borrow_mut().take() else {
                 return;
             };
             let _ = call(&prompt, "prompt", &[]);
-            let _ = button2.set_attribute("hidden", "");
+            show_install(false);
         });
     }
     listen_forever(&window(), "appinstalled", move |_| {
-        hint.set_text_content(Some(t().installed_now));
+        show_install(false);
+        say(t().installed_now);
     });
+}
+
+/// La ligne d'aide de la partie « Installer » (absente des autres pages).
+fn say(text: &str) {
+    if let Some(hint) = by_id("install-hint") {
+        hint.set_text_content(Some(text));
+    }
+}
+
+fn show_install(on: bool) {
+    for button in query_all("[data-install]") {
+        let _ = button.toggle_attribute_with_force("hidden", !on);
+    }
 }

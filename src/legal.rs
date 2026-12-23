@@ -5,24 +5,28 @@
 //! - `/privacy/` : confidentialité (ce qui est traité, et ce qui ne l'est pas) ;
 //! - `/rules/` : règles de la communauté, et comment signaler un abus.
 //!
-//! Les coordonnées de l'éditeur ne sont pas écrites dans le code : elles
+//! Le nom de l'éditeur est [`AUTHOR`] ; ses autres coordonnées ne sont pas
+//! écrites dans le code : elles
 //! viennent de la configuration ([`Publisher`]), pour le serveur comme pour
 //! l'export GitHub Pages. Sans adresse e-mail de contact, le contact passe par
 //! le dépôt GitHub du projet.
 
 use std::sync::LazyLock;
 
-use crate::i18n::Lang;
+use crate::i18n::{Lang, Pair};
 
 /// La date de la dernière mise à jour des textes.
 pub const UPDATED: [&str; 3] = [
-    "15 octobre 2026",
-    "October 15, 2026",
-    "15 de octubre de 2026",
+    "23 décembre 2026",
+    "December 23, 2026",
+    "23 de diciembre de 2026",
 ];
 
 /// Le dépôt du code source (et, à défaut d'e-mail, le contact).
 pub const SOURCE: &str = "https://github.com/maxlestage/Alley";
+
+/// L'auteur d'Alley, éditeur par défaut.
+pub const AUTHOR: &str = "Maxime Nathan Lestage";
 
 /// L'éditeur du service, d'après la configuration :
 /// `ALLEY_PUBLISHER` (nom ou raison sociale), `ALLEY_PUBLISHER_ADDRESS`,
@@ -40,8 +44,13 @@ impl Publisher {
         let var = |name: &str| std::env::var(name).unwrap_or_default().trim().to_owned();
         let email = var("ALLEY_CONTACT_EMAIL");
         let valid = email.contains('@') && !email.contains(['<', '>', '"', ' ', '?']);
+        let name = var("ALLEY_PUBLISHER");
         Publisher {
-            name: var("ALLEY_PUBLISHER"),
+            name: if name.is_empty() {
+                AUTHOR.to_owned()
+            } else {
+                name
+            },
             address: var("ALLEY_PUBLISHER_ADDRESS"),
             id: var("ALLEY_PUBLISHER_ID"),
             email: if valid { email } else { String::new() },
@@ -86,10 +95,31 @@ pub struct Doc {
     pub sections: &'static [(&'static str, &'static [&'static str])],
 }
 
+impl Doc {
+    /// L'ancre d'une partie (`/privacy/#server`), la même dans chaque langue.
+    pub fn anchor(&self, section: usize) -> Option<&'static str> {
+        let anchors: &[&str] = match self.slug {
+            "legal" => &["publisher", "hosting", "payments", "licence", "report"],
+            "privacy" => &[
+                "never",
+                "server",
+                "device",
+                "calls",
+                "payments",
+                "transfers",
+                "rights",
+            ],
+            _ => &[],
+        };
+        anchors.get(section).copied()
+    }
+}
+
 /// Les libellés du pied de page et des pages.
 pub struct Labels {
     pub product: &'static str,
-    pub help: &'static str,
+    pub resources: &'static str,
+    pub same_author: &'static str,
     pub legal: &'static str,
     pub pricing: &'static str,
     pub faq: &'static str,
@@ -99,7 +129,20 @@ pub struct Labels {
     pub status: &'static str,
     pub updated: &'static str,
     pub tagline: &'static str,
-    pub rights: &'static str,
+    pub issue: &'static str,
+    pub news: &'static str,
+    pub licence: &'static str,
+    pub install: &'static str,
+    pub install_ios: Pair,
+    pub install_android: Pair,
+    pub install_computer: Pair,
+    pub copyright: &'static str,
+    pub independent: &'static str,
+    pub made_by: &'static str,
+    pub to_top: &'static str,
+    pub offline_title: &'static str,
+    pub offline_text: &'static str,
+    pub offline_retry: &'static str,
     pub back: &'static str,
     pub unknown_publisher: &'static str,
     pub pricing_title: &'static str,
@@ -161,8 +204,9 @@ pub fn fill(text: &str, lang: Lang) -> String {
 
 static LABELS_FR: Labels = Labels {
     product: "Produit",
-    help: "Aide",
-    legal: "Légal",
+    resources: "Ressources",
+    same_author: "Du même auteur",
+    legal: "Informations légales",
     pricing: "Tarifs",
     faq: "Questions fréquentes",
     contact: "Nous contacter",
@@ -171,7 +215,29 @@ static LABELS_FR: Labels = Labels {
     status: "Ce que voit le serveur",
     updated: "Mis à jour le",
     tagline: "Des salons éphémères, chiffrés et signés de bout en bout. Aucun message enregistré.",
-    rights: "Tous droits réservés.",
+    issue: "Signaler un problème",
+    news: "Nouveautés",
+    licence: "Licence",
+    install: "Installer l'application",
+    install_ios: (
+        "iPhone et iPad :",
+        "dans Safari, touchez Partager, puis « Sur l'écran d'accueil ».",
+    ),
+    install_android: (
+        "Android :",
+        "dans Chrome, ouvrez le menu ⋮, puis « Installer l'application ».",
+    ),
+    install_computer: (
+        "Ordinateur :",
+        "dans Chrome ou Edge, cliquez sur l'icône d'installation de la barre d'adresse.",
+    ),
+    copyright: "© 2026 Maxime Nathan Lestage. Tous droits réservés.",
+    independent: "Alley est un projet indépendant, sans lien avec Apple, Google ou Microsoft. Les noms et marques cités appartiennent à leurs propriétaires.",
+    made_by: "Conçu et développé par Maxime Nathan Lestage",
+    to_top: "Retour en haut de la page",
+    offline_title: "Pas de réseau",
+    offline_text: "Un salon Alley ne se vit qu'en ligne, avec ceux qui y sont : ses messages ne sont jamais gardés sur votre appareil. Reconnectez-vous, puis réessayez.",
+    offline_retry: "Réessayer",
     back: "Retour à l'accueil",
     unknown_publisher: "communiqué sur simple demande",
     pricing_title: "Tarifs",
@@ -188,7 +254,8 @@ static LABELS_FR: Labels = Labels {
 
 static LABELS_EN: Labels = Labels {
     product: "Product",
-    help: "Help",
+    resources: "Resources",
+    same_author: "By the same author",
     legal: "Legal",
     pricing: "Pricing",
     faq: "FAQ",
@@ -198,7 +265,29 @@ static LABELS_EN: Labels = Labels {
     status: "What the server sees",
     updated: "Last updated",
     tagline: "Ephemeral rooms, end-to-end encrypted and signed. No message stored.",
-    rights: "All rights reserved.",
+    issue: "Report a problem",
+    news: "What's new",
+    licence: "Licence",
+    install: "Install the app",
+    install_ios: (
+        "iPhone and iPad:",
+        "in Safari, tap Share, then “Add to Home Screen”.",
+    ),
+    install_android: (
+        "Android:",
+        "in Chrome, open the ⋮ menu, then “Install app”.",
+    ),
+    install_computer: (
+        "Computer:",
+        "in Chrome or Edge, click the install icon in the address bar.",
+    ),
+    copyright: "© 2026 Maxime Nathan Lestage. All rights reserved.",
+    independent: "Alley is an independent project, not affiliated with Apple, Google or Microsoft. The names and trademarks quoted belong to their owners.",
+    made_by: "Designed and developed by Maxime Nathan Lestage",
+    to_top: "Back to top",
+    offline_title: "No network",
+    offline_text: "An Alley room only exists online, with the people in it: its messages are never kept on your device. Reconnect, then try again.",
+    offline_retry: "Try again",
     back: "Back to home",
     unknown_publisher: "available on request",
     pricing_title: "Pricing",
@@ -215,8 +304,9 @@ static LABELS_EN: Labels = Labels {
 
 static LABELS_ES: Labels = Labels {
     product: "Producto",
-    help: "Ayuda",
-    legal: "Legal",
+    resources: "Recursos",
+    same_author: "Del mismo autor",
+    legal: "Información legal",
     pricing: "Precios",
     faq: "Preguntas frecuentes",
     contact: "Contacto",
@@ -225,7 +315,29 @@ static LABELS_ES: Labels = Labels {
     status: "Lo que ve el servidor",
     updated: "Actualizado el",
     tagline: "Salas efímeras, cifradas y firmadas de extremo a extremo. Ningún mensaje guardado.",
-    rights: "Todos los derechos reservados.",
+    issue: "Informar de un problema",
+    news: "Novedades",
+    licence: "Licencia",
+    install: "Instalar la aplicación",
+    install_ios: (
+        "iPhone y iPad:",
+        "en Safari, toca Compartir y luego «Añadir a pantalla de inicio».",
+    ),
+    install_android: (
+        "Android:",
+        "en Chrome, abre el menú ⋮ y luego «Instalar aplicación».",
+    ),
+    install_computer: (
+        "Ordenador:",
+        "en Chrome o Edge, haz clic en el icono de instalación de la barra de direcciones.",
+    ),
+    copyright: "© 2026 Maxime Nathan Lestage. Todos los derechos reservados.",
+    independent: "Alley es un proyecto independiente, sin relación con Apple, Google o Microsoft. Los nombres y marcas citados pertenecen a sus propietarios.",
+    made_by: "Diseñado y desarrollado por Maxime Nathan Lestage",
+    to_top: "Volver arriba",
+    offline_title: "Sin conexión",
+    offline_text: "Una sala de Alley solo existe en línea, con quienes están en ella: sus mensajes nunca se guardan en tu dispositivo. Vuelve a conectarte e inténtalo de nuevo.",
+    offline_retry: "Reintentar",
     back: "Volver al inicio",
     unknown_publisher: "disponible a petición",
     pricing_title: "Precios",
@@ -259,7 +371,7 @@ static DOCS_FR: [Doc; 4] = [
             (
                 "Hébergement",
                 &[
-                    "Le serveur d'Alley est hébergé par Heroku, une société de Salesforce, Inc., 415 Mission Street, Suite 300, San Francisco, CA 94105, États-Unis (région Europe).",
+                    "Le serveur d'Alley, qui relaie les messages chiffrés, est loué à un prestataire d'hébergement. Son nom et son adresse sont communiqués sur simple demande : {contact}.",
                     "La version GitHub Pages du site est hébergée par GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.",
                 ],
             ),
@@ -270,9 +382,10 @@ static DOCS_FR: [Doc; 4] = [
                 ],
             ),
             (
-                "Propriété intellectuelle",
+                "Propriété intellectuelle et licence",
                 &[
-                    "Le nom, le logo et les textes d'Alley appartiennent à leur éditeur. Le code source est publié sur GitHub.",
+                    "Le nom, le logo et les textes d'Alley appartiennent à leur éditeur. Tous droits réservés.",
+                    "Le code source est publié sur GitHub, où chacun peut le lire. Il ne peut être ni copié ni réutilisé sans l'autorisation écrite de l'auteur.",
                 ],
             ),
             (
@@ -358,14 +471,21 @@ static DOCS_FR: [Doc; 4] = [
                     "Le nom des salons publics, pour qu'on puisse les chercher, et le nombre de présents.",
                     "Si vous avez un compte : une empreinte tirée de votre mot de passe dans votre navigateur, pour retrouver vos salons. Elle ne permet de retrouver ni le pseudonyme ni le mot de passe.",
                     "Pour les salons de plusieurs jours : leur identifiant, leur nom, leur type et leur fin, le temps qu'ils sont ouverts.",
-                    "L'hébergeur (Heroku) tient des journaux techniques des requêtes, qui contiennent les adresses IP, pendant une durée limitée.",
+                    "L'hébergeur tient des journaux techniques des requêtes, qui contiennent les adresses IP, pendant une durée limitée.",
                 ],
             ),
             (
                 "Ce que garde votre appareil",
                 &[
-                    "Votre navigateur garde, signés pour qu'on ne puisse pas les modifier : les salons que vous avez créés ou visités (jusqu'à leur fin), le serveur choisi, votre langue et votre période payée. « Tout oublier » les efface. Votre gestionnaire de mots de passe peut retenir votre pseudonyme et votre mot de passe si vous l'acceptez.",
+                    "Votre navigateur garde, signés pour qu'on ne puisse pas les modifier : les salons que vous avez créés ou visités (jusqu'à leur fin), le serveur choisi, votre langue, vos réglages et votre période payée. « Tout oublier » les efface. Votre gestionnaire de mots de passe peut retenir votre pseudonyme et votre mot de passe si vous l'acceptez.",
+                    "Pour s'ouvrir sans réseau, le site garde aussi une copie de ses pages publiques et de ses fichiers (styles, programme, icônes). Il n'y met jamais un message, une photo, un salon ni une réponse du serveur.",
                     "Alley n'utilise ni cookie, ni traceur, ni publicité, ni mesure d'audience.",
+                ],
+            ),
+            (
+                "Appels",
+                &[
+                    "Pour relier deux appareils, votre navigateur demande son adresse publique à des serveurs STUN de Cloudflare et de Google, qui voient alors votre adresse IP. Ils ne reçoivent ni votre pseudonyme, ni le contenu de l'appel. Les personnes que vous appelez voient aussi votre adresse IP, puisque l'appel va directement d'un appareil à l'autre.",
                 ],
             ),
             (
@@ -377,7 +497,7 @@ static DOCS_FR: [Doc; 4] = [
             (
                 "Transferts et base légale",
                 &[
-                    "Le serveur est hébergé en Europe par une société américaine (Heroku, Salesforce) ; la version GitHub Pages par GitHub. Ces transferts sont encadrés par les clauses contractuelles types de la Commission européenne et le Data Privacy Framework.",
+                    "Le site est hébergé par GitHub, une société américaine, qui reçoit votre adresse IP quand vous l'ouvrez. Ce transfert est encadré par les clauses contractuelles types de la Commission européenne et le Data Privacy Framework. Le serveur est loué à un prestataire distinct (voir les mentions légales) : lui aussi peut traiter votre adresse IP hors d'Europe.",
                     "Ces traitements reposent sur l'exécution du service que vous demandez et sur notre intérêt légitime à le protéger contre les abus.",
                 ],
             ),
@@ -441,7 +561,7 @@ static DOCS_EN: [Doc; 4] = [
             (
                 "Hosting",
                 &[
-                    "Alley's server is hosted by Heroku, a Salesforce, Inc. company, 415 Mission Street, Suite 300, San Francisco, CA 94105, USA (Europe region).",
+                    "Alley's server, which relays the encrypted messages, is rented from a hosting provider. Its name and address are available on request: {contact}.",
                     "The GitHub Pages version of the site is hosted by GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA.",
                 ],
             ),
@@ -452,9 +572,10 @@ static DOCS_EN: [Doc; 4] = [
                 ],
             ),
             (
-                "Intellectual property",
+                "Intellectual property and licence",
                 &[
-                    "Alley's name, logo and texts belong to their publisher. The source code is published on GitHub.",
+                    "Alley's name, logo and texts belong to their publisher. All rights reserved.",
+                    "The source code is published on GitHub, where anyone can read it. It may not be copied or reused without the author's written permission.",
                 ],
             ),
             (
@@ -540,14 +661,21 @@ static DOCS_EN: [Doc; 4] = [
                     "The names of public rooms, so they can be searched, and the number of people present.",
                     "If you have an account: a fingerprint derived from your password in your browser, to find your rooms. It reveals neither the nickname nor the password.",
                     "For multi-day rooms: their identifier, name, type and end, for as long as they are open.",
-                    "The host (Heroku) keeps technical request logs, which contain IP addresses, for a limited time.",
+                    "The host keeps technical request logs, which contain IP addresses, for a limited time.",
                 ],
             ),
             (
                 "What your device keeps",
                 &[
-                    "Your browser keeps, signed so they cannot be altered: the rooms you created or visited (until they end), the chosen server, your language and your paid period. \"Forget all\" erases them. Your password manager may remember your nickname and password if you allow it.",
+                    "Your browser keeps, signed so they cannot be altered: the rooms you created or visited (until they end), the chosen server, your language, your settings and your paid period. \"Forget all\" erases them. Your password manager may remember your nickname and password if you allow it.",
+                    "To open without a network, the site also keeps a copy of its public pages and files (styles, program, icons). It never puts a message, a photo, a room or a server reply there.",
                     "Alley uses no cookies, trackers, ads or analytics.",
+                ],
+            ),
+            (
+                "Calls",
+                &[
+                    "To connect two devices, your browser asks STUN servers run by Cloudflare and Google for its public address; they then see your IP address. They receive neither your nickname nor the content of the call. The people you call also see your IP address, since the call goes straight from one device to the other.",
                 ],
             ),
             (
@@ -559,7 +687,7 @@ static DOCS_EN: [Doc; 4] = [
             (
                 "Transfers and legal basis",
                 &[
-                    "The server is hosted in Europe by a US company (Heroku, Salesforce); the GitHub Pages version by GitHub. These transfers are covered by the European Commission's standard contractual clauses and the Data Privacy Framework.",
+                    "The site is hosted by GitHub, a US company, which receives your IP address when you open it. This transfer is covered by the European Commission's standard contractual clauses and the Data Privacy Framework. The server is rented from a separate provider (see the legal notice): it may also process your IP address outside Europe.",
                     "This processing is based on providing the service you ask for and on our legitimate interest in protecting it from abuse.",
                 ],
             ),
@@ -623,7 +751,7 @@ static DOCS_ES: [Doc; 4] = [
             (
                 "Alojamiento",
                 &[
-                    "El servidor de Alley está alojado por Heroku, una empresa de Salesforce, Inc., 415 Mission Street, Suite 300, San Francisco, CA 94105, EE. UU. (región Europa).",
+                    "El servidor de Alley, que transmite los mensajes cifrados, se alquila a un proveedor de alojamiento. Su nombre y su dirección se facilitan a petición: {contact}.",
                     "La versión GitHub Pages del sitio está alojada por GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, EE. UU.",
                 ],
             ),
@@ -634,9 +762,10 @@ static DOCS_ES: [Doc; 4] = [
                 ],
             ),
             (
-                "Propiedad intelectual",
+                "Propiedad intelectual y licencia",
                 &[
-                    "El nombre, el logotipo y los textos de Alley pertenecen a su editor. El código fuente está publicado en GitHub.",
+                    "El nombre, el logotipo y los textos de Alley pertenecen a su editor. Todos los derechos reservados.",
+                    "El código fuente está publicado en GitHub, donde cualquiera puede leerlo. No se puede copiar ni reutilizar sin la autorización escrita del autor.",
                 ],
             ),
             (
@@ -722,14 +851,21 @@ static DOCS_ES: [Doc; 4] = [
                     "El nombre de las salas públicas, para poder buscarlas, y el número de presentes.",
                     "Si tienes una cuenta: una huella obtenida de tu contraseña en tu navegador, para encontrar tus salas. No permite recuperar ni el seudónimo ni la contraseña.",
                     "Para las salas de varios días: su identificador, nombre, tipo y final, mientras están abiertas.",
-                    "El proveedor de alojamiento (Heroku) guarda registros técnicos de las peticiones, que contienen direcciones IP, durante un tiempo limitado.",
+                    "El proveedor de alojamiento guarda registros técnicos de las peticiones, que contienen direcciones IP, durante un tiempo limitado.",
                 ],
             ),
             (
                 "Lo que guarda tu dispositivo",
                 &[
-                    "Tu navegador guarda, firmados para que no puedan modificarse: las salas que creaste o visitaste (hasta su final), el servidor elegido, tu idioma y tu periodo pagado. «Olvidar todo» los borra. Tu gestor de contraseñas puede recordar tu seudónimo y tu contraseña si lo aceptas.",
+                    "Tu navegador guarda, firmados para que no puedan modificarse: las salas que creaste o visitaste (hasta su final), el servidor elegido, tu idioma, tus ajustes y tu periodo pagado. «Olvidar todo» los borra. Tu gestor de contraseñas puede recordar tu seudónimo y tu contraseña si lo aceptas.",
+                    "Para abrirse sin conexión, el sitio guarda también una copia de sus páginas públicas y de sus archivos (estilos, programa, iconos). Nunca pone ahí un mensaje, una foto, una sala ni una respuesta del servidor.",
                     "Alley no usa cookies, rastreadores, publicidad ni medición de audiencia.",
+                ],
+            ),
+            (
+                "Llamadas",
+                &[
+                    "Para conectar dos dispositivos, tu navegador pide su dirección pública a servidores STUN de Cloudflare y de Google, que ven entonces tu dirección IP. No reciben ni tu seudónimo ni el contenido de la llamada. Las personas a las que llamas también ven tu dirección IP, ya que la llamada va directamente de un dispositivo a otro.",
                 ],
             ),
             (
@@ -741,7 +877,7 @@ static DOCS_ES: [Doc; 4] = [
             (
                 "Transferencias y base jurídica",
                 &[
-                    "El servidor está alojado en Europa por una empresa estadounidense (Heroku, Salesforce); la versión GitHub Pages, por GitHub. Estas transferencias se rigen por las cláusulas contractuales tipo de la Comisión Europea y el Data Privacy Framework.",
+                    "El sitio está alojado por GitHub, una empresa estadounidense, que recibe tu dirección IP cuando lo abres. Esta transferencia se rige por las cláusulas contractuales tipo de la Comisión Europea y el Data Privacy Framework. El servidor se alquila a otro proveedor (consulta el aviso legal): también puede tratar tu dirección IP fuera de Europa.",
                     "Estos tratamientos se basan en la prestación del servicio que solicitas y en nuestro interés legítimo en protegerlo contra abusos.",
                 ],
             ),
@@ -798,6 +934,12 @@ mod tests {
             assert_eq!(slugs, ["legal", "terms", "privacy", "rules"], "{lang:?}");
             for doc in docs(lang) {
                 assert!(!doc.sections.is_empty());
+                if matches!(doc.slug, "legal" | "privacy") {
+                    // Une ancre par partie, ni plus ni moins.
+                    let last = doc.sections.len();
+                    assert!((0..last).all(|i| doc.anchor(i).is_some()), "{lang:?}");
+                    assert_eq!(doc.anchor(last), None, "{lang:?}");
+                }
                 for (_, paragraphs) in doc.sections {
                     for p in *paragraphs {
                         let filled = fill(p, lang);

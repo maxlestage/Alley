@@ -1336,7 +1336,7 @@ pub async fn start() {
         return ui::insecure();
     }
     let base = meta("alley-base");
-    retire_worker();
+    register_worker();
     app(|a| a.base = base.clone());
     let lang = initial_lang().await;
     i18n::set_lang(lang);
@@ -1488,40 +1488,20 @@ pub fn switch_lang(lang: Lang) {
     }
 }
 
-/// Alley n'a plus de service worker (rien à ouvrir hors ligne) : retire
-/// celui qu'une ancienne version aurait installé, et son cache.
-pub fn retire_worker() {
-    let window = window();
-    let nav = window.navigator();
-    if has(&nav, "serviceWorker") {
-        let container = nav.service_worker();
-        spawn(async move {
-            let Ok(list) =
-                wasm_bindgen_futures::JsFuture::from(container.get_registrations()).await
-            else {
-                return;
-            };
-            for registration in js_sys::Array::from(&list).iter() {
-                let registration: web_sys::ServiceWorkerRegistration =
-                    registration.unchecked_into();
-                if let Ok(done) = registration.unregister() {
-                    let _ = wasm_bindgen_futures::JsFuture::from(done).await;
-                }
-            }
-        });
+/// Installe le service worker du site (`/sw.js`, voir `web/sw.js`) : les pages
+/// publiques et les fichiers s'ouvrent sans réseau. Jamais l'API, l'application
+/// ni un message. Il remplace aussi celui qu'une ancienne version aurait laissé.
+/// Sa portée est le dossier d'Alley : les autres sites de la même origine ne
+/// sont pas touchés.
+pub fn register_worker() {
+    let nav = window().navigator();
+    if !has(&nav, "serviceWorker") {
+        return;
     }
-    if let Ok(caches) = window.caches() {
-        spawn(async move {
-            let Ok(keys) = wasm_bindgen_futures::JsFuture::from(caches.keys()).await else {
-                return;
-            };
-            for key in js_sys::Array::from(&keys).iter() {
-                if let Some(name) = key.as_string()
-                    && name.starts_with("alley")
-                {
-                    let _ = wasm_bindgen_futures::JsFuture::from(caches.delete(&name)).await;
-                }
-            }
-        });
-    }
+    let promise = nav
+        .service_worker()
+        .register(&format!("{}/sw.js", meta("alley-base")));
+    spawn(async move {
+        let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+    });
 }

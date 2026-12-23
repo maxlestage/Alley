@@ -54,27 +54,30 @@ pub async fn run(dir: &Path, site: &Site) -> std::io::Result<()> {
         std::fs::write(file, bytes)
     };
 
-    let mut pages = vec![("/404".to_owned(), "404.html".to_owned())];
+    let mut list = vec![("/404".to_owned(), "404.html".to_owned())];
     for lang in LANGS {
         let home = lang.path("/");
         let app = lang.path("/app/");
-        pages.push((
+        list.push((
             home.clone(),
             format!("{}index.html", home.trim_start_matches('/')),
         ));
-        pages.push((
+        list.push((
             app.clone(),
             format!("{}index.html", app.trim_start_matches('/')),
         ));
-        for doc in crate::legal::docs(lang) {
-            let path = lang.path(&format!("/{}/", doc.slug));
-            pages.push((
+        let docs = crate::legal::docs(lang).iter();
+        for path in docs
+            .map(|doc| lang.path(&format!("/{}/", doc.slug)))
+            .chain([lang.path(pages::OFFLINE)])
+        {
+            list.push((
                 path.clone(),
                 format!("{}index.html", path.trim_start_matches('/')),
             ));
         }
     }
-    for (from, to) in &pages {
+    for (from, to) in &list {
         let res = client.get(from).await;
         let csp = res
             .header("content-security-policy")
@@ -97,9 +100,10 @@ pub async fn run(dir: &Path, site: &Site) -> std::io::Result<()> {
     for lang in LANGS {
         write(
             &assets::manifest_url(lang),
-            assets::manifest(site, lang).to_json().as_bytes(),
+            assets::manifest(site, lang).as_bytes(),
         )?;
     }
+    write("/sw.js", assets::worker(site).as_bytes())?;
     // Les fichiers commençant par « _ » ou « . » passent tels quels.
     write(".nojekyll", b"")?;
     println!(

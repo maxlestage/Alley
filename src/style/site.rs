@@ -37,6 +37,7 @@ pub fn site() -> String {
         );
     });
     s.rule("*", &[("box-sizing", "border-box")]);
+    s.rule("[hidden]", &[("display", "none !important")]);
     s.rule(
         "html",
         &[
@@ -451,108 +452,7 @@ pub fn site() -> String {
         "details p",
         &[("color", "var(--muted)"), ("margin", "10px 0 0")],
     );
-    s.rule(
-        ".bottom",
-        &[
-            ("display", "flex"),
-            ("flex-wrap", "wrap"),
-            ("align-items", "center"),
-            ("justify-content", "space-between"),
-            ("gap", "16px"),
-            (
-                "padding",
-                "28px clamp(16px, 4vw, 48px) calc(28px + env(safe-area-inset-bottom))",
-            ),
-            ("border-top", "1px solid var(--line)"),
-            ("color", "var(--muted)"),
-        ],
-    );
-    s.rule(".bottom p", &[("margin", "0")]);
-    // Le pied de page : la marque, puis trois colonnes de liens.
-    s.rule(
-        ".bottom",
-        &[
-            ("display", "grid"),
-            ("gap", "28px"),
-            ("justify-content", "stretch"),
-            ("background", "var(--bg-2)"),
-        ],
-    );
-    s.rule(
-        ".footer-grid",
-        &[
-            ("display", "grid"),
-            (
-                "grid-template-columns",
-                "minmax(220px, 1.4fr) repeat(3, minmax(140px, 1fr))",
-            ),
-            ("gap", "32px"),
-            ("max-width", "1180px"),
-            ("width", "100%"),
-            ("margin", "0 auto"),
-        ],
-    );
-    s.rule(
-        ".footer-brand",
-        &[
-            ("display", "grid"),
-            ("gap", "14px"),
-            ("align-content", "start"),
-            ("justify-items", "start"),
-        ],
-    );
-    s.rule(
-        ".footer-brand p",
-        &[("max-width", "32ch"), ("font-size", "15px")],
-    );
-    s.rule(
-        ".bottom nav h2",
-        &[
-            ("margin", "0 0 10px"),
-            ("font-size", "13px"),
-            ("letter-spacing", ".08em"),
-            ("text-transform", "uppercase"),
-            ("color", "var(--fg)"),
-        ],
-    );
-    s.rule(
-        ".bottom nav ul",
-        &[
-            ("list-style", "none"),
-            ("margin", "0"),
-            ("padding", "0"),
-            ("display", "grid"),
-            ("gap", "8px"),
-        ],
-    );
-    s.rule(
-        ".bottom nav ul a",
-        &[
-            ("color", "var(--muted)"),
-            ("text-decoration", "none"),
-            ("font-size", "15px"),
-        ],
-    );
-    s.rule(
-        ".bottom nav ul a:hover, .bottom nav ul a:focus-visible",
-        &[("color", "var(--fg)"), ("text-decoration", "underline")],
-    );
-    s.rule(
-        ".footer-bar",
-        &[
-            ("display", "flex"),
-            ("flex-wrap", "wrap"),
-            ("align-items", "center"),
-            ("justify-content", "space-between"),
-            ("gap", "12px"),
-            ("max-width", "1180px"),
-            ("width", "100%"),
-            ("margin", "0 auto"),
-            ("padding-top", "20px"),
-            ("border-top", "1px solid var(--line)"),
-            ("font-size", "14px"),
-        ],
-    );
+    footer(&mut s);
     // Les tarifs.
     s.rule(
         ".prices",
@@ -587,6 +487,9 @@ pub fn site() -> String {
         ".legal",
         &[
             ("display", "grid"),
+            // Une adresse longue passe à la ligne au lieu d'élargir la page.
+            ("grid-template-columns", "minmax(0, 1fr)"),
+            ("overflow-wrap", "anywhere"),
             ("gap", "6px"),
             ("padding-bottom", "24px"),
         ],
@@ -600,7 +503,11 @@ pub fn site() -> String {
     );
     s.rule(
         ".legal h2",
-        &[("font-size", "21px"), ("margin", "26px 0 4px")],
+        &[
+            ("font-size", "21px"),
+            ("margin", "26px 0 4px"),
+            ("text-align", "left"),
+        ],
     );
     s.rule(
         ".legal p",
@@ -649,8 +556,6 @@ pub fn site() -> String {
         ],
     );
     s.media("(max-width: 860px)", |s| {
-        s.rule(".footer-grid", &[("grid-template-columns", "1fr 1fr")]);
-        s.rule(".footer-brand", &[("grid-column", "1 / -1")]);
         s.rule(".hero", &[("grid-template-columns", "1fr")]);
         s.rule(".pane.server", &[("transform", "none")]);
         s.rule(".top nav a:not(.button)", &[("display", "none")]);
@@ -661,4 +566,222 @@ pub fn site() -> String {
         s.rule(".top", &[("flex-wrap", "wrap")]);
     });
     s.css()
+}
+
+/// Le pied de page : la marque et quatre colonnes de liens, l'installation et
+/// les langues, puis la signature et le bouton rond qui remonte.
+fn footer(s: &mut Sheet) {
+    s.rule(
+        ".bottom",
+        &[
+            ("display", "grid"),
+            ("gap", "36px"),
+            (
+                "padding",
+                "48px clamp(20px, 4vw, 48px) calc(32px + env(safe-area-inset-bottom))",
+            ),
+            ("border-top", "1px solid var(--line)"),
+            ("background", "var(--bg-2)"),
+            ("color", "var(--muted)"),
+            ("font-size", "15px"),
+        ],
+    );
+    s.rule(".bottom p", &[("margin", "0")]);
+    s.rule(
+        ".footer-grid, .footer-bar, .footer-end",
+        &[
+            ("display", "grid"),
+            ("width", "100%"),
+            ("max-width", "1180px"),
+            ("margin", "0 auto"),
+        ],
+    );
+    s.rule(
+        ".footer-grid",
+        &[
+            (
+                "grid-template-columns",
+                "minmax(220px, 1.7fr) repeat(4, minmax(0, 1fr))",
+            ),
+            ("gap", "36px 32px"),
+        ],
+    );
+    s.rule(
+        ".footer-brand",
+        &[
+            ("display", "grid"),
+            ("gap", "14px"),
+            ("align-content", "start"),
+            ("justify-items", "start"),
+        ],
+    );
+    s.rule(".footer-brand .logo", &[("color", "var(--fg)")]);
+    s.rule(".footer-brand p", &[("max-width", "34ch")]);
+    s.rule(".footer-brand .footer-made", &[("font-size", "13px")]);
+    s.rule(
+        ".bottom nav h2",
+        &[
+            ("margin", "0 0 8px"),
+            ("font-size", "13px"),
+            ("line-height", "1.4"),
+            ("letter-spacing", ".06em"),
+            ("text-transform", "uppercase"),
+            ("color", "var(--fg)"),
+        ],
+    );
+    s.rule(
+        ".bottom ul",
+        &[
+            ("list-style", "none"),
+            ("margin", "0"),
+            ("padding", "0"),
+            ("display", "grid"),
+        ],
+    );
+    s.rule(
+        ".bottom nav ul a",
+        &[
+            ("display", "inline-block"),
+            ("padding", "6px 0"),
+            ("line-height", "1.35"),
+            ("color", "var(--muted)"),
+            ("text-decoration", "none"),
+        ],
+    );
+    s.rule(
+        ".bottom nav ul a:hover, .bottom nav ul a:focus-visible",
+        &[("color", "var(--fg)"), ("text-decoration", "underline")],
+    );
+    s.rule(
+        ".footer-bar",
+        &[
+            ("grid-template-columns", "minmax(0, 600px) auto"),
+            ("justify-content", "space-between"),
+            ("align-items", "start"),
+            ("gap", "20px 32px"),
+        ],
+    );
+    s.rule(
+        ".footer-install",
+        &[
+            ("display", "grid"),
+            ("gap", "12px"),
+            ("justify-items", "start"),
+        ],
+    );
+    s.rule(
+        ".footer-install details",
+        &[
+            ("width", "100%"),
+            ("padding", "0 16px"),
+            ("background", "var(--card)"),
+            ("border", "1px solid var(--line)"),
+            ("border-radius", "14px"),
+        ],
+    );
+    s.rule(
+        ".footer-install summary",
+        &[
+            ("align-items", "center"),
+            ("min-height", "46px"),
+            ("font-size", "15px"),
+            ("color", "var(--fg)"),
+        ],
+    );
+    s.rule(
+        ".footer-install ul",
+        &[("gap", "10px"), ("padding", "2px 0 16px")],
+    );
+    s.rule(".footer-install li strong", &[("color", "var(--fg)")]);
+    s.rule(".footer-langs", &[("flex-wrap", "wrap")]);
+    s.rule(
+        ".bottom .footer-langs a",
+        &[
+            ("padding", "12px 14px"),
+            ("line-height", "22px"),
+            ("font-size", "14px"),
+        ],
+    );
+    s.rule(
+        ".footer-end",
+        &[
+            ("grid-template-columns", "minmax(0, 1fr) auto"),
+            ("align-items", "start"),
+            ("gap", "10px 20px"),
+            ("padding-top", "28px"),
+            ("border-top", "1px solid var(--line)"),
+        ],
+    );
+    s.rule(
+        ".copyright, .notice, .dash, .signature",
+        &[("grid-column", "1")],
+    );
+    s.rule(".copyright", &[("color", "var(--fg)")]);
+    s.rule(".notice", &[("max-width", "68ch"), ("font-size", "14px")]);
+    s.rule(
+        ".dash",
+        &[
+            ("width", "40px"),
+            ("height", "3px"),
+            ("margin", "10px 0 2px"),
+            ("border-radius", "2px"),
+            (
+                "background",
+                "linear-gradient(90deg, var(--accent), var(--accent-2))",
+            ),
+        ],
+    );
+    s.rule(".signature", &[("color", "var(--fg)")]);
+    s.rule(
+        ".to-top",
+        &[
+            ("grid-column", "2"),
+            ("grid-row", "1 / span 4"),
+            ("display", "grid"),
+            ("place-items", "center"),
+            ("width", "52px"),
+            ("height", "52px"),
+            ("border", "1px solid var(--line)"),
+            ("border-radius", "50%"),
+            ("background", "var(--card)"),
+            ("color", "var(--fg)"),
+            ("transition", "border-color .2s, transform .2s"),
+        ],
+    );
+    s.rule(
+        ".to-top:hover, .to-top:focus-visible",
+        &[
+            ("border-color", "var(--accent)"),
+            ("transform", "translateY(-3px)"),
+        ],
+    );
+    // Rien à installer dans l'application installée.
+    s.media("(display-mode: standalone)", |s| {
+        s.rule(".footer-install", &[("display", "none")]);
+    });
+    s.media("(prefers-reduced-motion: reduce)", |s| {
+        s.rule("html", &[("scroll-behavior", "auto")]);
+        s.rule(".to-top", &[("transition", "none")]);
+    });
+    s.media("(max-width: 1020px)", |s| {
+        s.rule(
+            ".footer-grid",
+            &[("grid-template-columns", "repeat(4, minmax(0, 1fr))")],
+        );
+        s.rule(".footer-brand", &[("grid-column", "1 / -1")]);
+    });
+    s.media("(max-width: 720px)", |s| {
+        s.rule(
+            ".footer-grid",
+            &[
+                ("grid-template-columns", "repeat(2, minmax(0, 1fr))"),
+                ("gap", "32px 20px"),
+            ],
+        );
+        s.rule(
+            ".footer-bar",
+            &[("grid-template-columns", "minmax(0, 1fr)")],
+        );
+        s.rule(".footer-langs", &[("margin-left", "-14px")]);
+    });
 }

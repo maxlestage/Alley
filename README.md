@@ -392,7 +392,7 @@ disparu au départ du dernier, et écran vidé à minuit (horloge simulée).
 | `src/moderation/` | la vérification des images (modèles ONNX exécutés par tract), le blocage des adresses |
 | `moderation/` | le filtre de texte, partagé par le serveur et le navigateur |
 | `src/style/` | les styles, écrits en Rust et rendus en CSS au démarrage |
-| `src/assets.rs` | fichiers du navigateur (WebAssembly compris, adresses versionnées) et manifeste |
+| `src/assets.rs`, `web/sw.js` | fichiers du navigateur (WebAssembly compris, adresses versionnées), manifeste et service worker (pages publiques hors ligne, jamais l'API ni l'application) |
 | `src/export.rs` | l'export statique pour GitHub Pages |
 | `build.rs` | range `client/pkg/` dans le binaire |
 | `client/src/crypto.rs` | AES-256-GCM, X25519 + HKDF (format Brocolis) |

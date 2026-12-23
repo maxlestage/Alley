@@ -557,11 +557,22 @@ async fn the_site_and_the_installable_app_are_served() {
     assert_eq!(manifest["display"], "standalone");
     assert!(manifest["icons"].as_array().unwrap().len() >= 3);
 
+    // Installable, avec des captures et des raccourcis qui existent.
+    assert_eq!(manifest["id"], "/app/", "la même application qu'avant");
     assert_eq!(
-        client.get("/sw.js").await.status(),
-        404,
-        "plus de service worker"
+        (&manifest["scope"], &manifest["dir"]),
+        (&json!("/"), &json!("ltr"))
     );
+    let images = ["icons", "screenshots"]
+        .into_iter()
+        .flat_map(|list| manifest[list].as_array().unwrap());
+    for src in images.map(|image| image["src"].as_str().unwrap()) {
+        assert_eq!(client.get(src).await.status(), 200, "{src}");
+    }
+    for shortcut in manifest["shortcuts"].as_array().unwrap() {
+        let page = shortcut["url"].as_str().unwrap().split('#').next().unwrap();
+        assert_eq!(client.get(page).await.status(), 200, "{page}");
+    }
     let css = client.get("/assets/app.css").await.text();
     assert!(
         css.starts_with(":root{--bg:"),
@@ -582,6 +593,118 @@ async fn the_site_and_the_installable_app_are_served() {
     assert!(!ice["iceServers"].as_array().unwrap().is_empty());
     let stats: Value = client.get("/api/v1/stats").await.json();
     assert_eq!(stats["messages_stored"], 0);
+}
+
+/// Le pied de page complet, sur chaque page publique et dans chaque langue.
+#[tokio::test]
+async fn every_page_has_the_whole_footer() {
+    let client = client().await;
+    let words = [
+        (
+            "",
+            [
+                "© 2026 Maxime Nathan Lestage. Tous droits réservés.",
+                "Alley est un projet indépendant, sans lien avec Apple, Google ou Microsoft.",
+                "<strong>Conçu et développé par Maxime Nathan Lestage</strong>",
+                r#"aria-label="Retour en haut de la page""#,
+                "Installer l'application",
+            ],
+        ),
+        (
+            "/en",
+            [
+                "© 2026 Maxime Nathan Lestage. All rights reserved.",
+                "Alley is an independent project, not affiliated with Apple, Google or Microsoft.",
+                "<strong>Designed and developed by Maxime Nathan Lestage</strong>",
+                r#"aria-label="Back to top""#,
+                "Install the app",
+            ],
+        ),
+        (
+            "/es",
+            [
+                "© 2026 Maxime Nathan Lestage. Todos los derechos reservados.",
+                "Alley es un proyecto independiente, sin relación con Apple, Google o Microsoft.",
+                "<strong>Diseñado y desarrollado por Maxime Nathan Lestage</strong>",
+                r#"aria-label="Volver arriba""#,
+                "Instalar la aplicación",
+            ],
+        ),
+    ];
+    for (prefix, words) in words {
+        for path in [
+            "/",
+            "/legal/",
+            "/terms/",
+            "/privacy/",
+            "/rules/",
+            "/offline/",
+        ] {
+            let html = client.get(&format!("{prefix}{path}")).await.text();
+            let html = html.replace("&#x27;", "'");
+            let footer = &html[html.rfind("<footer").expect("un pied de page")..];
+            for word in words {
+                assert!(footer.contains(word), "{prefix}{path} : {word}");
+            }
+            for link in [
+                "https://maxlestage.github.io/HOSTRIX/",
+                "https://github.com/maxlestage/Alley/issues",
+                &format!("{prefix}/legal/#licence"),
+                &format!("{prefix}/privacy/#server"),
+            ] {
+                assert!(
+                    footer.contains(&format!(r#"href="{link}""#)),
+                    "{path} : {link}"
+                );
+            }
+            // « #top » remonte tout en haut tant qu'aucun élément ne porte ce nom.
+            assert!(!html.contains(r#"id="top""#), "{path}");
+        }
+        let legal = client.get(&format!("{prefix}/legal/")).await.text();
+        assert!(legal.contains(r#"id="licence""#));
+        assert!(legal.contains("Maxime Nathan Lestage."), "l'éditeur");
+        let privacy = client.get(&format!("{prefix}/privacy/")).await.text();
+        assert!(privacy.contains(r#"id="server""#));
+        // Les langues mènent à la même page.
+        assert!(privacy.contains(r#"href="/en/privacy/" hreflang="en""#));
+    }
+    let missing = client.get("/nulle-part").await.text();
+    assert!(missing.contains("<footer"));
+}
+
+/// Le service worker ne garde que les pages publiques et les fichiers.
+#[tokio::test]
+async fn the_service_worker_never_keeps_the_app_or_the_api() {
+    let client = client().await;
+    let res = client.get("/sw.js").await;
+    assert_eq!(res.status(), 200);
+    let worker = res.text();
+    let list = |name: &str| -> Value {
+        let line = worker
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("const {name} = ")))
+            .unwrap_or_else(|| panic!("{name}"));
+        let json = line.split(';').next().unwrap();
+        paquets::serde_json::from_str(json).unwrap()
+    };
+    assert_eq!(list("PREFIX"), "alley-");
+    assert!(worker.contains("name.startsWith(PREFIX) && name !== CACHE"));
+    assert!(!worker.contains("__VERSION__"));
+    let mut kept = Vec::new();
+    for name in ["PAGES", "FILES", "PRECACHE"] {
+        kept.extend(list(name).as_array().unwrap().clone());
+    }
+    for url in &kept {
+        let url = url.as_str().unwrap();
+        assert!(!url.contains("/app/") && !url.contains("/api/"), "{url}");
+        let path = url.split('?').next().unwrap();
+        assert_eq!(client.get(path).await.status(), 200, "{url}");
+    }
+    for lang in ["fr", "en", "es"] {
+        let page = client.get(list("OFFLINE")[lang].as_str().unwrap()).await;
+        assert_eq!(page.status(), 200, "{lang}");
+        assert!(page.text().contains("noindex"), "{lang}");
+    }
 }
 
 #[tokio::test]
@@ -607,7 +730,11 @@ async fn the_github_pages_export_is_complete() {
     let manifest: Value = paquets::serde_json::from_str(&read("manifest.webmanifest")).unwrap();
     assert_eq!(manifest["start_url"], "/Alley/app/");
     assert!(read("assets/site.css").starts_with(":root{"));
-    assert!(!dir.join("sw.js").exists());
+    let worker = read("sw.js");
+    assert!(worker.contains(r#"const BASE = "/Alley/";"#));
+    assert!(worker.contains(r#""en":"/Alley/en/offline/""#), "{worker}");
+    assert!(read("es/offline/index.html").contains("Sin conexión"));
+    assert!(read("en/privacy/index.html").contains(r#"href="/Alley/es/privacy/""#));
     assert!(dir.join("assets/icon-512.png").exists());
     assert!(dir.join(".nojekyll").exists());
     std::fs::remove_dir_all(&dir).unwrap();

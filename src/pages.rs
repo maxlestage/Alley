@@ -7,6 +7,8 @@
 //! - `/legal/`, `/terms/`, `/privacy/`, `/rules/` (et leurs versions `/en/`,
 //!   `/es/`) : mentions légales, conditions, confidentialité, règles de la
 //!   communauté ([`crate::legal`]) ;
+//! - `/offline/` (et `/en/`, `/es/`) : ce que montre le service worker sans
+//!   réseau ([`crate::assets::worker`]) ;
 //! - toute autre adresse : une page 404, dans les trois langues.
 //!
 //! Les mêmes pages sont servies par le serveur et exportées pour GitHub Pages
@@ -16,7 +18,7 @@ use paquets::prelude::*;
 use paquets::vitesse::Response;
 
 use crate::Site;
-use crate::assets::{THEME_COLOR, WASM, WASM_JS, manifest_url, versioned};
+use crate::assets::{SITE_COLORS, THEME_COLOR, WASM, WASM_JS, manifest_url, versioned};
 use crate::i18n::{LANGS, Lang};
 use crate::legal::{self, PUBLISHER};
 
@@ -44,14 +46,31 @@ fn head_tags(site: &Site, lang: Lang, path: &str) -> String {
         attr(&site.url(path))
     ));
     format!(
-        r#"<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"/><link rel="manifest" href="{manifest}"/><meta name="theme-color" content="{THEME_COLOR}"/><meta name="color-scheme" content="dark light"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-title" content="Alley"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="format-detection" content="telephone=no"/><link rel="icon" href="{favicon}" type="image/svg+xml"/><link rel="apple-touch-icon" href="{touch}"/>{alternates}<meta name="alley-base" content="{base}"/><meta name="alley-api" content="{api}"/><meta name="alley-contact" content="{contact}"/>"#,
+        r#"<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"/><link rel="manifest" href="{manifest}"/>{theme}<meta name="color-scheme" content="dark light"/><meta name="mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-capable" content="yes"/><meta name="apple-mobile-web-app-title" content="Alley"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/><meta name="format-detection" content="telephone=no"/><link rel="icon" href="{favicon}" type="image/svg+xml"/><link rel="apple-touch-icon" href="{touch}"/>{alternates}<meta name="alley-base" content="{base}"/><meta name="alley-api" content="{api}"/><meta name="alley-contact" content="{contact}"/>"#,
         manifest = attr(&site.url(&manifest_url(lang))),
+        theme = theme_color(path),
         favicon = attr(&site.url("/assets/favicon.svg")),
         touch = attr(&site.url("/assets/apple-touch-icon.png")),
         base = attr(&site.base),
         api = attr(&site.api),
         contact = attr(&PUBLISHER.email),
     )
+}
+
+/// La couleur de la barre du navigateur : celle de l'application, ou celle de
+/// la vitrine, claire ou sombre comme le système.
+fn theme_color(path: &str) -> String {
+    if path == "/app/" {
+        return format!(r#"<meta name="theme-color" content="{THEME_COLOR}"/>"#);
+    }
+    SITE_COLORS
+        .iter()
+        .map(|(scheme, color)| {
+            format!(
+                r#"<meta name="theme-color" media="(prefers-color-scheme: {scheme})" content="{color}"/>"#
+            )
+        })
+        .collect()
 }
 
 fn seo(site: &Site, lang: Lang, path: &str) -> Seo {
@@ -86,14 +105,14 @@ pub fn home(site: &Site, lang: Lang) -> Page {
         .head(head_tags(site, lang, "/"))
         .stylesheet(versioned(site, "/assets/site.css"))
         .head(boot(site, "site"))
-        .body(site_header(site, lang))
+        .body(site_header(site, lang, "/"))
         .body(hero(site, lang))
         .body(features(lang))
         .body(security(lang))
         .body(platforms(lang))
         .body(pricing(site, lang))
         .body(faq(lang))
-        .body(site_footer(site, lang))
+        .body(site_footer(site, lang, "/"))
 }
 
 /// Les tarifs : gratuit, ou une période payée une fois.
@@ -166,8 +185,11 @@ pub fn legal_page(site: &Site, lang: Lang, doc: &legal::Doc) -> Page {
             p().class("updated")
                 .text(format!("{} {}", l.updated, legal::updated(lang))),
         );
-    for (title, paragraphs) in doc.sections {
+    for (i, (title, paragraphs)) in doc.sections.iter().enumerate() {
         let mut part = section().child(h2().text(*title));
+        if let Some(anchor) = doc.anchor(i) {
+            part = part.id(anchor);
+        }
         for text_ in *paragraphs {
             part = part.child(p().text(legal::fill(text_, lang)));
         }
@@ -188,9 +210,9 @@ pub fn legal_page(site: &Site, lang: Lang, doc: &legal::Doc) -> Page {
         .head(head_tags(site, lang, &path))
         .stylesheet(versioned(site, "/assets/site.css"))
         .head(boot(site, "site"))
-        .body(site_header(site, lang))
+        .body(site_header(site, lang, &path))
         .body(html::main().class("section narrow").child(article_))
-        .body(site_footer(site, lang))
+        .body(site_footer(site, lang, &path))
 }
 
 fn logo(site: &Site, lang: Lang) -> Element {
@@ -207,7 +229,7 @@ fn logo(site: &Site, lang: Lang) -> Element {
         .child(span().text("Alley"))
 }
 
-/// Les trois langues, chacune vers la même page.
+/// Les trois langues, chacune vers la même page (`FR`, `EN`, `ES`).
 fn languages(site: &Site, lang: Lang, path: &str) -> Element {
     let mut list = nav()
         .class("langs")
@@ -232,7 +254,7 @@ fn anchor(site: &Site, lang: Lang, id: &str) -> String {
     format!("{}#{id}", site.url(&lang.path("/")))
 }
 
-fn site_header(site: &Site, lang: Lang) -> Element {
+fn site_header(site: &Site, lang: Lang, path: &str) -> Element {
     let t = lang.texts();
     header()
         .class("top")
@@ -258,7 +280,7 @@ fn site_header(site: &Site, lang: Lang) -> Element {
                         .text(t.open_app),
                 ),
         )
-        .child(languages(site, lang, "/"))
+        .child(languages(site, lang, path))
 }
 
 fn hero(site: &Site, lang: Lang) -> Element {
@@ -397,8 +419,9 @@ fn platforms(lang: Lang) -> Element {
                 .class("install-now")
                 .child(
                     button()
-                        .id("install")
+                        .id("install-button")
                         .class("button")
+                        .attr("data-install", "")
                         .attr("hidden", "")
                         .text(t.install),
                 )
@@ -419,13 +442,22 @@ fn faq(lang: Lang) -> Element {
     section_
 }
 
-/// Le pied de page : la marque, puis le produit, l'aide et le légal, et les
-/// langues.
-fn site_footer(site: &Site, lang: Lang) -> Element {
+/// Les autres projets de l'auteur, publiés à côté de celui-ci.
+const SAME_AUTHOR: [&str; 7] = [
+    "Rythme", "Facile", "FERRO", "RYVEX", "VYRON", "HOSTRIX", "RUNIX",
+];
+
+/// Une flèche vers le haut.
+const ARROW_UP: &str = r#"<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>"#;
+
+/// Le pied de page : la marque, quatre colonnes de liens, de quoi installer
+/// l'application et changer de langue, puis la signature.
+fn site_footer(site: &Site, lang: Lang, path: &str) -> Element {
     let t = lang.texts();
     let l = legal::labels(lang);
     let docs = legal::docs(lang);
     let page = |slug: &str| site.url(&lang.path(&format!("/{slug}/")));
+    let out = |href: String, text: &'static str| a().href(href).attr("rel", "noopener").text(text);
     let column = |title: &'static str, links: Vec<Element>| {
         let mut list = ul();
         for link in links {
@@ -446,27 +478,35 @@ fn site_footer(site: &Site, lang: Lang) -> Element {
                 .text(t.nav_security),
             a().href(anchor(site, lang, "pricing")).text(l.pricing),
             a().href(anchor(site, lang, "install")).text(t.nav_install),
+            a().href(anchor(site, lang, "faq")).text(l.faq),
         ],
     );
-    let help = column(
-        l.help,
-        vec![
-            a().href(anchor(site, lang, "faq")).text(l.faq),
-            a().href(page("rules")).text(docs[3].title),
-            a().href(PUBLISHER.contact_href()).text(l.contact),
-            a().href(format!("{}/api/v1/stats", site.api))
-                .text(l.status),
-            a().href(legal::SOURCE)
-                .attr("rel", "noopener")
-                .text(l.source),
-        ],
+    let mut resources = vec![
+        a().href(format!("{}#server", page("privacy")))
+            .text(l.status),
+        a().href(page("rules")).text(docs[3].title),
+        out(legal::SOURCE.to_owned(), l.source),
+        out(format!("{}/issues", legal::SOURCE), l.issue),
+        out(format!("{}/commits/master", legal::SOURCE), l.news),
+    ];
+    if !PUBLISHER.email.is_empty() {
+        resources.push(a().href(PUBLISHER.contact_href()).text(l.contact));
+    }
+    let same_author = column(
+        l.same_author,
+        SAME_AUTHOR
+            .into_iter()
+            .map(|name| out(format!("https://maxlestage.github.io/{name}/"), name))
+            .collect(),
     );
     let legal_ = column(
         l.legal,
         vec![
             a().href(page("legal")).text(docs[0].title),
-            a().href(page("terms")).text(docs[1].title),
             a().href(page("privacy")).text(docs[2].title),
+            a().href(page("terms")).text(docs[1].title),
+            a().href(format!("{}#licence", page("legal")))
+                .text(l.licence),
         ],
     );
     footer()
@@ -483,19 +523,129 @@ fn site_footer(site: &Site, lang: Lang) -> Element {
                             a().class("button small")
                                 .href(site.url(&lang.path("/app/")))
                                 .text(t.cta_enter),
-                        ),
+                        )
+                        .child(p().class("footer-made").text(t.footer_made)),
                 )
                 .child(product)
-                .child(help)
+                .child(column(l.resources, resources))
+                .child(same_author)
                 .child(legal_),
         )
         .child(
             div()
                 .class("footer-bar")
-                .child(p().text(format!("© 2026 Alley. {}", l.rights)))
-                .child(p().text(t.footer_made))
-                .child(languages(site, lang, "/")),
+                .child(footer_install(l))
+                .child(footer_languages(site, lang, path)),
         )
+        .child(
+            div()
+                .class("footer-end")
+                .child(p().class("copyright").text(l.copyright))
+                .child(
+                    a().class("to-top")
+                        .href("#top")
+                        .attr("aria-label", l.to_top)
+                        .html(ARROW_UP),
+                )
+                .child(p().class("notice").text(l.independent))
+                .child(span().class("dash").attr("aria-hidden", "true"))
+                .child(p().class("signature").child(strong().text(l.made_by))),
+        )
+}
+
+/// Installer l'application : le bouton du navigateur quand il existe, et la
+/// marche à suivre partout, sans script. Masqué dans l'application installée.
+fn footer_install(l: &'static legal::Labels) -> Element {
+    let mut how = ul();
+    for (device, steps) in [l.install_ios, l.install_android, l.install_computer] {
+        how = how.child(
+            li().child(strong().text(device))
+                .child(text(format!(" {steps}"))),
+        );
+    }
+    div()
+        .class("footer-install")
+        .child(details().child(summary().text(l.install)).child(how))
+        .child(
+            button()
+                .class("button small")
+                .attr("type", "button")
+                .attr("data-install", "")
+                .attr("hidden", "")
+                .text(l.install),
+        )
+}
+
+/// Les trois langues en toutes lettres, chacune vers la même page.
+fn footer_languages(site: &Site, lang: Lang, path: &str) -> Element {
+    let mut list = nav()
+        .class("langs footer-langs")
+        .attr("aria-label", lang.texts().language);
+    for other in LANGS {
+        let mut link = a()
+            .href(site.url(&other.path(path)))
+            .attr("hreflang", other.code())
+            .attr("lang", other.code())
+            .attr("data-lang", other.code())
+            .text(other.name());
+        if other == lang {
+            link = link.attr("aria-current", "true");
+        }
+        list = list.child(link);
+    }
+    list
+}
+
+/// La page que montre le service worker quand le réseau manque : elle n'a
+/// besoin d'aucun script, et réessaie l'adresse demandée.
+pub fn offline(site: &Site, lang: Lang) -> Page {
+    let l = legal::labels(lang);
+    Page::new(format!("{} — Alley", l.offline_title))
+        .lang(lang.code())
+        .description(l.offline_text)
+        .seo(Seo::new().noindex(true))
+        .plain()
+        .head(head_tags(site, lang, OFFLINE))
+        .stylesheet(versioned(site, "/assets/site.css"))
+        .body(site_header(site, lang, "/"))
+        .body(
+            html::main().class("hero notfound").child(
+                div()
+                    .child(h1().text(l.offline_title))
+                    .child(p().class("lead").text(l.offline_text))
+                    .child(
+                        div()
+                            .class("cta")
+                            .child(a().class("button").href("").text(l.offline_retry))
+                            .child(
+                                a().class("button ghost")
+                                    .href(site.url(&lang.path("/")))
+                                    .text(l.back),
+                            ),
+                    ),
+            ),
+        )
+        .body(site_footer(site, lang, "/"))
+}
+
+/// L'adresse de la page hors ligne.
+pub const OFFLINE: &str = "/offline/";
+
+/// Les pages publiques, que le service worker peut garder : leur adresse et
+/// leur contenu. L'application n'en est pas.
+pub fn public(site: &Site) -> Vec<(String, Page)> {
+    let mut pages = Vec::new();
+    for lang in LANGS {
+        pages.push((lang.path("/"), home(site, lang)));
+        for doc in legal::docs(lang) {
+            pages.push((
+                lang.path(&format!("/{}/", doc.slug)),
+                legal_page(site, lang, doc),
+            ));
+        }
+        pages.push((lang.path(OFFLINE), offline(site, lang)));
+    }
+    pages
 }
 
 /// L'application : seulement la coquille ; le WebAssembly déchiffre et affiche tout
@@ -551,8 +701,9 @@ pub fn not_found(site: &Site) -> Page {
         .stylesheet(versioned(site, "/assets/site.css"))
         .seo(Seo::new().noindex(true))
         .status(404)
-        .body(site_header(site, Lang::Fr))
+        .body(site_header(site, Lang::Fr, "/"))
         .body(hero_)
+        .body(site_footer(site, Lang::Fr, "/"))
 }
 
 /// La politique de sécurité d'une page, élargie à ce dont l'app a besoin :
@@ -624,6 +775,11 @@ pub fn routes(app: &mut App, site: &Site) {
                 },
             );
         }
+        let s = site.clone();
+        app.get(&lang.path(OFFLINE), move |req: Request| {
+            let s = s.clone();
+            async move { respond(offline(&s, lang), &s, &req) }
+        });
         // `/app` y mène aussi (Vitesse ignore la barre finale).
         let s = site.clone();
         app.get(&lang.path("/app/"), move |req: Request| {
